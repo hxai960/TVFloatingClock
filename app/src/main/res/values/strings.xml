@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Đồng Hồ Nổi TV</string>
+    <string name="app_subtitle">Chạy nổi trên YouTube, Netflix &amp; mọi ứng dụng Android TV</string>
+    <string name="status_running">ĐANG CHẠY</string>
+    <string name="status_stopped">ĐÃ TẮT</string>
+    <string name="btn_start_clock">BẬT ĐỒNG HỒ NỔI</string>
+    <string name="btn_stop_clock">TẮT ĐỒNG HỒ NỔI</string>
+    <string name="permission_title">Cần quyền hiển thị đè lên ứng dụng khác</string>
+    <string name="permission_desc">Cấp quyền "Hiển thị trên ứng dụng khác" để đồng hồ nổi hoạt động trên TV.\nNếu TV ẩn mục này, chạy lệnh ADB:\nadb shell appops set vn.tvfloatingclock.app SYSTEM_ALERT_WINDOW allow</string>
+    <string name="permission_btn">CẤP QUYỀN HIỂN THỊ</string>
+    <string name="section_style">Kiểu đồng hồ</string>
+    <string name="section_size">Kích cỡ &amp; độ mờ</string>
+    <string name="section_color">Màu sắc &amp; nền</string>
+    <string name="section_position">Vị trí trên màn hình TV</string>
+    <string name="section_options">Tùy chọn hiển thị</string>
+    <string name="preview_title">Xem trước trực tiếp trên TV (16:9)</string>
+    <string name="preview_tip">Mẹo: Dùng phím mũi tên &amp; OK trên remote để chỉnh. Khi đồng hồ đã bật, mọi thay đổi sẽ cập nhật ngay lập tức trên màn hình TV.</string>
+    <string name="btn_reset">Khôi phục mặc định</string>
+</resources>

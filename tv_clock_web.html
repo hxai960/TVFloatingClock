@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đồng Hồ Nổi TV (Offline HTML)</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f1f5f9;
+    }
+
+    .stage-tv-mock {
+      background:
+        radial-gradient(circle at 75% 28%, rgba(14, 165, 233, 0.18) 0%, transparent 42%),
+        linear-gradient(160deg, #0e1e36 0%, #0b1324 55%, #19132e 100%);
+    }
+    .stage-dark { background: radial-gradient(circle at 20% 20%, #111c32 0%, #070b14 55%, #04060c 100%); }
+    .stage-oled { background: #000000; }
+    .stage-aurora {
+      background:
+        radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.24) 0%, transparent 48%),
+        radial-gradient(circle at 82% 78%, rgba(167, 139, 250, 0.22) 0%, transparent 50%),
+        linear-gradient(135deg, #0b1326 0%, #0f172a 50%, #1a1230 100%);
+    }
+
+    .mock-tiles {
+      position: fixed; inset: 0; pointer-events: none; padding: 48px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      transition: opacity 0.35s ease;
+    }
+    .mock-top { max-width: 420px; margin-top: 28px; opacity: 0.2; }
+    .mock-bar { background: rgba(255,255,255,0.4); border-radius: 6px; margin-bottom: 12px; }
+    .mock-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; opacity: 0.14; }
+    .mock-card { height: 112px; border-radius: 16px; background: rgba(255,255,255,0.3); }
+
+    #top-bar {
+      position: fixed; top: 16px; left: 16px; z-index: 40;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .tb-btn {
+      padding: 8px 13px; border-radius: 12px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc; font-size: 12px; font-weight: 600;
+      cursor: pointer; backdrop-filter: blur(10px);
+    }
+    .tb-btn:hover { background: rgba(30, 41, 59, 0.92); }
+
+    #clock-anchor {
+      position: fixed; z-index: 20; cursor: grab; touch-action: none;
+      transition: left 0.32s cubic-bezier(.22,.9,.32,1), top 0.32s cubic-bezier(.22,.9,.32,1),
+                  right 0.32s cubic-bezier(.22,.9,.32,1), bottom 0.32s cubic-bezier(.22,.9,.32,1),
+                  transform 1.4s ease-in-out, opacity 0.2s ease;
+    }
+    #clock-anchor.dragging { cursor: grabbing; transition: opacity 0.2s ease; }
+    #clock-scaler { transform-origin: center center; transition: transform 0.18s ease; }
+
+    .clock-box { border-radius: 18px; transition: all 0.2s ease; }
+    .bg-none { background: transparent; border: 1px solid transparent; }
+    .bg-dark {
+      background: rgba(8, 13, 24, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.52);
+    }
+    .bg-glass {
+      background: linear-gradient(180deg, rgba(30,41,59,0.58) 0%, rgba(15,23,42,0.50) 100%);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255,255,255,0.22);
+      box-shadow: 0 18px 46px rgba(0,0,0,0.42);
+    }
+
+    /* Digital */
+    .dig-wrap { padding: 18px 24px; }
+    .dig-row { display: flex; align-items: center; }
+    .dig-pair { display: flex; align-items: center; gap: 8px; }
+    .dig-colon { display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 0 6px; height: 92px; }
+    .dig-colon.small { justify-content: flex-end; gap: 10px; padding: 0 5px 14px 5px; }
+    .colon-dot { width: 10px; height: 10px; border-radius: 50%; transition: opacity 0.16s ease; }
+    .colon-dot.small { width: 7px; height: 7px; }
+    .dig-sec { display: flex; align-items: flex-end; gap: 6px; height: 92px; }
+    .ampm { align-self: flex-start; margin: 4px 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; }
+    .date-line { text-align: center; margin-top: 12px; font-size: 14px; font-weight: 500; letter-spacing: 0.06em; color: rgba(241,245,249,0.88); }
+
+    /* Flip 3D */
+    .flip-wrap { padding: 12px 16px; }
+    .flip-row { display: flex; align-items: flex-end; gap: 14px; }
+    .flip-card {
+      position: relative; width: 112px; height: 118px; perspective: 420px;
+      border-radius: 14px; box-shadow: 0 12px 26px rgba(0,0,0,0.48); font-weight: 800;
+    }
+    .flip-card.small { width: 72px; height: 76px; border-radius: 11px; }
+    .flip-half {
+      position: absolute; left: 0; width: 100%; height: 50%; overflow: hidden;
+      display: flex; justify-content: center;
+      border-left: 1px solid rgba(255,255,255,0.12);
+      border-right: 1px solid rgba(255,255,255,0.12);
+      backface-visibility: hidden;
+    }
+    .flip-top {
+      top: 0; align-items: flex-end; border-top: 1px solid rgba(255,255,255,0.14);
+      border-radius: 14px 14px 0 0;
+      background: linear-gradient(180deg, #212a38 0%, #151c27 100%);
+      transform-origin: bottom center;
+    }
+    .flip-card.small .flip-top { border-radius: 11px 11px 0 0; }
+    .flip-bottom {
+      bottom: 0; align-items: flex-start; border-bottom: 1px solid rgba(255,255,255,0.08);
+      border-radius: 0 0 14px 14px;
+      background: linear-gradient(180deg, #121822 0%, #0b0f17 100%);
+      transform-origin: top center;
+    }
+    .flip-card.small .flip-bottom { border-radius: 0 0 11px 11px; }
+    .flip-digit { font-size: 76px; line-height: 118px; height: 118px; letter-spacing: -2px; font-variant-numeric: tabular-nums; display: block; }
+    .flip-card.small .flip-digit { font-size: 48px; line-height: 76px; height: 76px; }
+    .flip-top .flip-digit { transform: translateY(50%); }
+    .flip-bottom .flip-digit { transform: translateY(-50%); }
+    .flip-hinge { position: absolute; left: 0; right: 0; top: 50%; height: 2.5px; margin-top: -1.25px; background: #04060a; z-index: 6; }
+    .flip-rivet { position: absolute; top: 50%; width: 5px; height: 11px; margin-top: -5.5px; border-radius: 2px; z-index: 7; }
+    .flip-badge { position: absolute; top: 8px; left: 10px; z-index: 10; font-size: 11px; font-weight: 700; color: rgba(226,232,240,0.8); }
+    .flip-leaf-top { z-index: 4; animation: flipDown 0.24s ease-in forwards; }
+    .flip-leaf-bottom { z-index: 5; transform: rotateX(90deg); animation: flipUp 0.24s ease-out 0.24s forwards; }
+    @keyframes flipDown {
+      0% { transform: rotateX(0deg); filter: brightness(1); }
+      100% { transform: rotateX(-90deg); filter: brightness(0.45); }
+    }
+    @keyframes flipUp {
+      0% { transform: rotateX(90deg); filter: brightness(0.5); }
+      100% { transform: rotateX(0deg); filter: brightness(1); }
+    }
+
+    /* Minimal */
+    .min-wrap { padding: 18px 28px; border-radius: 24px; }
+    .min-row { display: flex; align-items: stretch; gap: 16px; }
+    .min-bar { width: 6px; border-radius: 99px; margin: 4px 0; }
+    .min-time-row { display: flex; align-items: baseline; }
+    .min-main { font-size: 74px; font-weight: 200; letter-spacing: -2px; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; }
+    .min-sec { font-size: 32px; font-weight: 600; margin-left: 8px; font-variant-numeric: tabular-nums; }
+    .min-ampm { font-size: 12px; font-weight: 700; margin-left: 8px; align-self: flex-start; margin-top: 8px; color: rgba(226,232,240,0.85); }
+    .min-date { font-size: 12px; font-weight: 600; letter-spacing: 0.14em; color: rgba(226,232,240,0.82); margin-top: 6px; }
+
+    /* Drawer */
+    #settings-drawer {
+      position: fixed; top: 62px; left: 16px; bottom: 16px;
+      width: 310px; max-width: calc(100vw - 32px); z-index: 30;
+      border-radius: 18px; background: rgba(2, 6, 23, 0.90);
+      border: 1px solid rgba(255,255,255,0.16);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+      display: flex; flex-direction: column;
+      transition: opacity 0.25s ease, transform 0.28s ease;
+    }
+    .dw-head {
+      padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.1);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .dw-title { font-size: 14px; font-weight: 700; color: #fff; }
+    .dw-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .dw-badge {
+      font-size: 11px; padding: 3px 9px; border-radius: 999px;
+      background: rgba(56,189,248,0.18); color: #7dd3fc;
+      border: 1px solid rgba(56,189,248,0.32); font-weight: 600;
+    }
+    .dw-body { flex: 1; overflow-y: auto; padding: 12px 16px; font-size: 12px; }
+    .dw-section { margin-bottom: 16px; }
+    .dw-label {
+      font-size: 11px; font-weight: 700; color: #cbd5e1;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px;
+    }
+    .dw-val { font-family: monospace; color: #7dd3fc; font-weight: 700; font-size: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 142px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .grid-8 { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+
+    .opt-btn {
+      padding: 8px 6px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.05); color: #cbd5e1;
+      font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: center;
+      transition: all 0.14s ease;
+    }
+    .opt-btn:hover { background: rgba(255,255,255,0.11); }
+    .opt-btn.active {
+      background: rgba(14,165,233,0.22); border-color: #38bdf8; color: #e0f2fe;
+    }
+    .opt-btn.style-card { text-align: left; padding: 9px 10px; }
+    .opt-sub { font-size: 10.5px; opacity: 0.68; font-weight: 400; margin-top: 2px; }
+    .swatch-btn { height: 28px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); cursor: pointer; }
+    .swatch-btn.active { outline: 2.5px solid #fff; outline-offset: 2px; }
+    .pos-btn { height: 34px; font-size: 14px; }
+
+    input[type=range] {
+      width: 100%; height: 5px; border-radius: 999px; margin-bottom: 8px;
+      background: rgba(148,163,184,0.35); -webkit-appearance: none; appearance: none; outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+      background: #38bdf8; border: 2px solid #fff; cursor: pointer;
+    }
+    button:focus-visible, input:focus-visible { outline: 2.5px solid #38bdf8; outline-offset: 2px; }
+
+    .dw-foot {
+      padding: 10px 16px; border-top: 1px solid rgba(255,255,255,0.1);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .hint-box {
+      border-radius: 10px; background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1); padding: 9px 11px;
+      font-size: 11px; color: #94a3b8; line-height: 1.55;
+    }
+    .hint-box code { color: #7dd3fc; font-weight: 700; }
+
+    #hidden-hint {
+      position: fixed; bottom: 16px; right: 16px; z-index: 20;
+      padding: 7px 12px; border-radius: 10px;
+      background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.14);
+      font-size: 12px; color: #cbd5e1; opacity: 0; pointer-events: none;
+      transition: opacity 0.45s ease;
+    }
+  </style>
+</head>
+<body class="stage-tv-mock">
+
+  <div id="mock-tv-layer" class="mock-tiles">
+    <div class="mock-top">
+      <div class="mock-bar" style="height:20px;width:72%;"></div>
+      <div class="mock-bar" style="height:12px;width:48%;"></div>
+      <div class="mock-bar" style="height:30px;width:110px;background:rgba(56,189,248,0.5);"></div>
+    </div>
+    <div class="mock-grid">
+      <div class="mock-card"></div><div class="mock-card"></div>
+      <div class="mock-card"></div><div class="mock-card"></div>
+    </div>
+  </div>
+
+  <div id="top-bar">
+    <button id="btn-panel-toggle" class="tb-btn">⚙ <span id="panel-toggle-text">Ẩn bảng chỉnh</span></button>
+    <button id="btn-fullscreen" class="tb-btn">⛶ Toàn màn hình</button>
+  </div>
+
+  <div id="clock-anchor"><div id="clock-scaler"><div id="clock-box" class="clock-box"></div></div></div>
+
+  <aside id="settings-drawer">
+    <div class="dw-head">
+      <div>
+        <div class="dw-title">Đồng Hồ Nổi TV</div>
+        <div class="dw-sub">Offline HTML — không cần APK</div>
+      </div>
+      <span id="badge-style" class="dw-badge">Số LED</span>
+    </div>
+    <div class="dw-body">
+      <div class="dw-section">
+        <div class="dw-label"><span>Kiểu đồng hồ (Phím 1–4)</span></div>
+        <div class="grid-2" id="style-buttons"></div>
+      </div>
+      <div class="dw-section">
+        <div class="dw-label"><span>Kích cỡ</span><span id="size-readout" class="dw-val">105%</span></div>
+        <input id="input-size" type="range" min="45" max="240" step="5" value="105" />
+        <div class="grid-4" id="size-presets"></div>
+      </div>
+      <div class="dw-section">
+        <div class="dw-label"><span>Độ hiển thị</span><span id="opacity-readout" class="dw-val">95%</span></div>
+        <input id="input-opacity" type="range" min="20" max="100" step="5" value="95" />
+      </div>
+      <div class="dw-section">
+        <div class="dw-label"><span>Màu chủ đạo</span></div>
+        <div class="grid-8" id="color-swatches"></div>
+      </div>
+      <div class="dw-section">
+        <div class="dw-label"><span>Khung nền đồng hồ</span></div>
+        <div class="grid-4" id="bg-buttons"></div>
+      </div>
+      <div class="dw-section">
+        <div class="dw-label"><span>Vị trí (hoặc kéo thả)</span><span id="pos-readout" class="dw-val">Chính giữa</span></div>
+        <div class="grid-3" id="pos-grid"></div>
+      </div>
+      <div class="dw-section">
+        <div class="dw-label"><span>Nền màn hình TV</span></div>
+        <div class="grid-4" id="stage-buttons"></div>
+      </div>
+      <div class="dw-section">
+        <div class="dw-label"><span>Tùy chọn hiển thị</span></div>
+        <div class="grid-2" id="toggle-buttons"></div>
+      </div>
+      <div class="hint-box">
+        <b>Phím tắt TV / bàn phím:</b><br />
+        • <code>1–4</code> đổi kiểu &nbsp;• <code>+/−</code> chỉnh cỡ<br />
+        • <code>←↑→↓</code> dời vị trí &nbsp;• <code>F</code> toàn màn hình<br />
+        • <code>H / Space</code> ẩn/hiện bảng chỉnh
+      </div>
+    </div>
+    <div class="dw-foot">
+      <button id="btn-reset" class="opt-btn" style="padding:6px 12px;">Đặt lại mặc định</button>
+      <span style="font-size:11px;color:#34d399;">Đã tự lưu</span>
+    </div>
+  </aside>
+
+  <div id="hidden-hint">Nhấn <b>Space / H</b> hoặc nút ⚙ để mở tùy chỉnh</div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "tv_floating_clock_offline_v1";
+      const STYLES = [
+        { id: "digital", label: "Số LED", sub: "7 đoạn hiện đại" },
+        { id: "analog", label: "Kim cổ điển", sub: "Mặt tròn thanh lịch" },
+        { id: "flip", label: "Lật số 3D", sub: "Phong cách retro" },
+        { id: "minimal", label: "Tối giản", sub: "Kính mờ Glass" }
+      ];
+      const PALETTE = ["#FFFFFF","#38BDF8","#34D399","#FBBF24","#FB7185","#A78BFA","#F97316","#EF4444"];
+      const BG_MODES = [{id:"auto",label:"Mặc định"},{id:"none",label:"Trong suốt"},{id:"glass",label:"Kính mờ"},{id:"dark",label:"Nền tối"}];
+      const STAGES = [{id:"tv-mock",label:"Mẫu TV"},{id:"dark",label:"Tối đêm"},{id:"oled",label:"Đen OLED"},{id:"aurora",label:"Aurora"}];
+      const POSITIONS = [
+        {id:0,icon:"↖",label:"Trên trái"},{id:1,icon:"↑",label:"Trên giữa"},{id:2,icon:"↗",label:"Trên phải"},
+        {id:3,icon:"←",label:"Giữa trái"},{id:4,icon:"●",label:"Chính giữa"},{id:5,icon:"→",label:"Giữa phải"},
+        {id:6,icon:"↙",label:"Dưới trái"},{id:7,icon:"↓",label:"Dưới giữa"},{id:8,icon:"↘",label:"Dưới phải"}
+      ];
+      const VN_DAYS_SHORT = ["CN","Th 2","Th 3","Th 4","Th 5","Th 6","Th 7"];
+      const VN_DAYS_LONG = ["CHỦ NHẬT","THỨ HAI","THỨ BA","THỨ TƯ","THỨ NĂM","THỨ SÁU","THỨ BẢY"];
+      const SEG_MAP = [[1,1,1,1,1,1,0],[0,1,1,0,0,0,0],[1,1,0,1,1,0,1],[1,1,1,1,0,0,1],[0,1,1,0,0,1,1],[1,0,1,1,0,1,1],[1,0,1,1,1,1,1],[1,1,1,0,0,0,0],[1,1,1,1,1,1,1],[1,1,1,1,0,1,1]];
+      const DEFAULT_CFG = { style:"digital", size:105, opacity:95, color:"#38BDF8", bgMode:"auto", stage:"tv-mock", position:4, freeX:null, freeY:null, is24h:true, showSeconds:true, showDate:true, burnIn:true, drawerOpen:true };
+      const DRIFT = [[0,0],[4,0],[4,4],[0,4],[-4,4],[-4,0],[-4,-3],[0,-3]];
+
+      let cfg = loadCfg(), prevTime = {h:"00",m:"00",s:"00"}, driftIdx = 0;
+      const anchor = document.getElementById("clock-anchor"), scaler = document.getElementById("clock-scaler");
+      const clockBox = document.getElementById("clock-box"), drawer = document.getElementById("settings-drawer");
+      const hiddenHint = document.getElementById("hidden-hint"), mockLayer = document.getElementById("mock-tv-layer");
+
+      function loadCfg() { try { return { ...DEFAULT_CFG, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") }; } catch { return { ...DEFAULT_CFG }; } }
+      function saveCfg() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch {} }
+      function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+
+      function buildControls() {
+        const sw = document.getElementById("style-buttons");
+        STYLES.forEach(s => {
+          const b = document.createElement("button");
+          b.dataset.style = s.id; b.className = "opt-btn style-card";
+          b.innerHTML = `<div>${s.label}</div><div class="opt-sub">${s.sub}</div>`;
+          b.onclick = () => { cfg.style = s.id; updateAll(true); };
+          sw.appendChild(b);
+        });
+        const sp = document.getElementById("size-presets");
+        [{l:"Nhỏ",v:70},{l:"Vừa",v:105},{l:"Lớn",v:145},{l:"Rất lớn",v:195}].forEach(p => {
+          const b = document.createElement("button"); b.dataset.size = p.v; b.className = "opt-btn"; b.textContent = p.l;
+          b.onclick = () => { cfg.size = p.v; updateAll(); }; sp.appendChild(b);
+        });
+        const cs = document.getElementById("color-swatches");
+        PALETTE.forEach(c => {
+          const b = document.createElement("button"); b.dataset.color = c; b.className = "swatch-btn"; b.style.background = c;
+          b.onclick = () => { cfg.color = c; updateAll(true); }; cs.appendChild(b);
+        });
+        const bg = document.getElementById("bg-buttons");
+        BG_MODES.forEach(m => {
+          const b = document.createElement("button"); b.dataset.bg = m.id; b.className = "opt-btn"; b.textContent = m.label;
+          b.onclick = () => { cfg.bgMode = m.id; updateAll(); }; bg.appendChild(b);
+        });
+        const pg = document.getElementById("pos-grid");
+        POSITIONS.forEach(p => {
+          const b = document.createElement("button"); b.dataset.pos = p.id; b.className = "opt-btn pos-btn"; b.textContent = p.icon; b.title = p.label;
+          b.onclick = () => { cfg.position = p.id; cfg.freeX = null; cfg.freeY = null; updateAll(); }; pg.appendChild(b);
+        });
+        const st = document.getElementById("stage-buttons");
+        STAGES.forEach(x => {
+          const b = document.createElement("button"); b.dataset.stage = x.id; b.className = "opt-btn"; b.textContent = x.label;
+          b.onclick = () => { cfg.stage = x.id; updateAll(); }; st.appendChild(b);
+        });
+        const tb = document.getElementById("toggle-buttons");
+        [{k:"is24h",on:"24 giờ",off:"12 giờ"},{k:"showSeconds",on:"Giây: BẬT",off:"Giây: TẮT"},{k:"showDate",on:"Ngày: BẬT",off:"Ngày: TẮT"},{k:"burnIn",on:"Chống lưu ảnh",off:"Cố định"}].forEach(t => {
+          const b = document.createElement("button"); b.dataset.tog = t.k; b.dataset.on = t.on; b.dataset.off = t.off; b.className = "opt-btn";
+          b.onclick = () => { cfg[t.k] = !cfg[t.k]; updateAll(true); }; tb.appendChild(b);
+        });
+        document.getElementById("input-size").oninput = e => { cfg.size = +e.target.value; updateAll(); };
+        document.getElementById("input-opacity").oninput = e => { cfg.opacity = +e.target.value; updateAll(); };
+        document.getElementById("btn-panel-toggle").onclick = () => { cfg.drawerOpen = !cfg.drawerOpen; updateDrawer(); saveCfg(); };
+        document.getElementById("btn-fullscreen").onclick = toggleFS;
+        document.getElementById("btn-reset").onclick = () => { cfg = { ...DEFAULT_CFG }; updateAll(true); };
+      }
+
+      function toggleFS() {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
+        else document.exitFullscreen?.().catch(()=>{});
+      }
+      function bgCls() { return cfg.bgMode !== "auto" ? "bg-" + cfg.bgMode : (cfg.style === "digital" ? "bg-dark" : cfg.style === "minimal" ? "bg-glass" : "bg-none"); }
+      function applyStage() {
+        document.body.className = "stage-" + cfg.stage;
+        mockLayer.style.opacity = cfg.stage === "tv-mock" ? "1" : "0";
+      }
+      function applyPos() {
+        anchor.style.left = anchor.style.right = anchor.style.top = anchor.style.bottom = "auto";
+        const [dx, dy] = cfg.burnIn ? DRIFT[driftIdx] : [0, 0];
+        if (cfg.freeX !== null && cfg.freeY !== null) {
+          anchor.style.left = cfg.freeX + "px"; anchor.style.top = cfg.freeY + "px";
+          anchor.style.transform = `translate(${dx}px,${dy}px)`; return;
+        }
+        const col = cfg.position % 3, row = Math.floor(cfg.position / 3);
+        const shift = (cfg.drawerOpen && window.innerWidth >= 820 && col === 1) ? 140 : 0;
+        let tx = dx + "px", ty = dy + "px";
+        if (col === 0) anchor.style.left = "36px";
+        else if (col === 1) { anchor.style.left = "50%"; tx = `calc(-50% + ${dx + shift}px)`; }
+        else anchor.style.right = "36px";
+        if (row === 0) anchor.style.top = "30px";
+        else if (row === 1) { anchor.style.top = "50%"; ty = `calc(-50% + ${dy}px)`; }
+        else anchor.style.bottom = "30px";
+        anchor.style.transform = `translate(${tx},${ty})`;
+      }
+      function updateDrawer() {
+        drawer.style.opacity = cfg.drawerOpen ? "1" : "0";
+        drawer.style.pointerEvents = cfg.drawerOpen ? "auto" : "none";
+        drawer.style.transform = cfg.drawerOpen ? "translateX(0)" : "translateX(-110%)";
+        document.getElementById("panel-toggle-text").textContent = cfg.drawerOpen ? "Ẩn bảng chỉnh" : "Tùy chỉnh";
+        if (!cfg.drawerOpen) { hiddenHint.style.opacity = "0.8"; setTimeout(() => { if (!cfg.drawerOpen) hiddenHint.style.opacity = "0"; }, 4000); }
+        else hiddenHint.style.opacity = "0";
+        applyPos();
+      }
+      function syncUI() {
+        document.getElementById("badge-style").textContent = (STYLES.find(s => s.id === cfg.style) || STYLES[0]).label;
+        document.querySelectorAll("[data-style]").forEach(b => b.classList.toggle("active", b.dataset.style === cfg.style));
+        document.getElementById("input-size").value = cfg.size;
+        document.getElementById("size-readout").textContent = cfg.size + "%";
+        document.querySelectorAll("[data-size]").forEach(b => b.classList.toggle("active", +b.dataset.size === cfg.size));
+        document.getElementById("input-opacity").value = cfg.opacity;
+        document.getElementById("opacity-readout").textContent = cfg.opacity + "%";
+        document.querySelectorAll("[data-color]").forEach(b => b.classList.toggle("active", b.dataset.color === cfg.color));
+        document.querySelectorAll("[data-bg]").forEach(b => b.classList.toggle("active", b.dataset.bg === cfg.bgMode));
+        document.querySelectorAll("[data-pos]").forEach(b => b.classList.toggle("active", cfg.freeX === null && +b.dataset.pos === cfg.position));
+        document.getElementById("pos-readout").textContent = cfg.freeX !== null ? "Tự do" : POSITIONS[cfg.position].label;
+        document.querySelectorAll("[data-stage]").forEach(b => b.classList.toggle("active", b.dataset.stage === cfg.stage));
+        document.querySelectorAll("[data-tog]").forEach(b => {
+          const on = !!cfg[b.dataset.tog]; b.classList.toggle("active", on); b.textContent = on ? b.dataset.on : b.dataset.off;
+        });
+      }
+
+      function nowParts() {
+        const d = new Date(), rawH = d.getHours();
+        return {
+          h: pad2(cfg.is24h ? rawH : (rawH % 12 || 12)), m: pad2(d.getMinutes()), s: pad2(d.getSeconds()),
+          rawH, min: d.getMinutes(), sec: d.getSeconds(), isPm: rawH >= 12,
+          dow: d.getDay(), day: pad2(d.getDate()), month: pad2(d.getMonth() + 1), year: d.getFullYear()
+        };
+      }
+      function segSVG(ch, color, w = 52, h = 92) {
+        const mask = SEG_MAP[+ch || 0];
+        const p = ["10,2 42,2 46,7 41,12 11,12 6,7","46,9 51,14 51,42 46,45 41,40 41,14","46,47 51,50 51,78 46,83 41,78 41,52","10,80 42,80 46,85 41,90 11,90 6,85","6,47 11,52 11,78 6,83 1,78 1,50","6,9 11,14 11,40 6,45 1,42 1,14","10,41 42,41 46,46 42,51 10,51 6,46"];
+        return `<svg width="${w}" height="${h}" viewBox="0 0 52 92" style="filter:drop-shadow(0 0 8px ${color}40)">${p.map((pts,i)=>`<polygon points="${pts}" fill="${color}" opacity="${mask[i]?1:0.11}"/>`).join("")}</svg>`;
+      }
+      function renderDigital(t) {
+        const c = cfg.color, op = t.sec % 2 === 0 ? 1 : 0.18;
+        clockBox.className = "clock-box dig-wrap " + bgCls();
+        clockBox.innerHTML = `<div class="dig-row">
+          <div class="dig-pair">${segSVG(t.h[0],c)}${segSVG(t.h[1],c)}</div>
+          <div class="dig-colon"><span class="colon-dot" style="background:${c};opacity:${op}"></span><span class="colon-dot" style="background:${c};opacity:${op}"></span></div>
+          <div class="dig-pair">${segSVG(t.m[0],c)}${segSVG(t.m[1],c)}</div>
+          ${cfg.showSeconds ? `<div class="dig-colon small"><span class="colon-dot small" style="background:${c};opacity:${op}"></span><span class="colon-dot small" style="background:${c};opacity:${op}"></span></div><div class="dig-sec">${segSVG(t.s[0],c,34,60)}${segSVG(t.s[1],c,34,60)}</div>` : ""}
+          ${!cfg.is24h ? `<div class="ampm" style="color:${c}">${t.isPm?"PM":"AM"}</div>` : ""}
+        </div>${cfg.showDate ? `<div class="date-line">${VN_DAYS_SHORT[t.dow]}, ${t.day}/${t.month}/${t.year}</div>` : ""}`;
+      }
+      function renderAnalog(t) {
+        const c = cfg.color, cx = 120, cy = 120, r = 108;
+        const hAng = ((t.rawH % 12) + t.min / 60) * 30, mAng = (t.min + t.sec / 60) * 6, sAng = t.sec * 6;
+        let ticks = "";
+        for (let i = 0; i < 60; i++) {
+          const major = i % 5 === 0, card = i % 15 === 0, rad = (i * 6 - 90) * Math.PI / 180;
+          const rOut = r - 7, rIn = rOut - (card ? 15 : major ? 11 : 5);
+          ticks += `<line x1="${(cx+Math.cos(rad)*rIn).toFixed(1)}" y1="${(cy+Math.sin(rad)*rIn).toFixed(1)}" x2="${(cx+Math.cos(rad)*rOut).toFixed(1)}" y2="${(cy+Math.sin(rad)*rOut).toFixed(1)}" stroke="${card?c:major?'#F8FAFC':'rgba(255,255,255,0.35)'}" stroke-width="${card?4:major?2.6:1.3}" stroke-linecap="round"/>`;
+        }
+        const bgDial = cfg.bgMode === "none" ? "transparent" : cfg.bgMode === "glass" ? "rgba(18,28,46,0.56)" : "url(#dg)";
+        clockBox.className = "clock-box bg-none";
+        clockBox.innerHTML = `<svg width="240" height="240" viewBox="0 0 240 240" style="filter:drop-shadow(0 16px 32px rgba(0,0,0,0.48))">
+          <defs><radialGradient id="dg" cx="50%" cy="30%" r="75%"><stop offset="0%" stop-color="#1e293b" stop-opacity="0.92"/><stop offset="100%" stop-color="#05080f" stop-opacity="0.95"/></radialGradient></defs>
+          <circle cx="120" cy="120" r="${r}" fill="${bgDial}" stroke="rgba(255,255,255,0.28)" stroke-width="4"/>
+          <circle cx="120" cy="120" r="${r-4.5}" fill="none" stroke="${c}" stroke-opacity="0.45" stroke-width="1.5"/>${ticks}
+          <text x="120" y="54" text-anchor="middle" fill="#F8FAFC" font-size="22" font-weight="700">12</text>
+          <text x="190" y="128" text-anchor="middle" fill="#F8FAFC" font-size="22" font-weight="700">3</text>
+          <text x="120" y="202" text-anchor="middle" fill="#F8FAFC" font-size="22" font-weight="700">6</text>
+          <text x="50" y="128" text-anchor="middle" fill="#F8FAFC" font-size="22" font-weight="700">9</text>
+          ${cfg.showDate ? `<rect x="86" y="150" width="68" height="24" rx="12" fill="rgba(255,255,255,0.12)"/><text x="120" y="166" text-anchor="middle" fill="#F1F5F9" font-size="12" font-weight="600">${t.day}/${t.month}</text>` : ""}
+          <g transform="rotate(${hAng} 120 120)"><line x1="120" y1="120" x2="120" y2="66" stroke="#FFF" stroke-width="8" stroke-linecap="round"/></g>
+          <g transform="rotate(${mAng} 120 120)"><line x1="120" y1="120" x2="120" y2="40" stroke="#E2E8F0" stroke-width="5.5" stroke-linecap="round"/></g>
+          ${cfg.showSeconds ? `<g transform="rotate(${sAng} 120 120)"><line x1="120" y1="140" x2="120" y2="30" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></g>` : ""}
+          <circle cx="120" cy="120" r="7" fill="${c}"/><circle cx="120" cy="120" r="3" fill="#0F172A"/></svg>`;
+      }
+      function flipHTML(id, val, small, badge) {
+        return `<div id="flip-${id}" class="flip-card${small?' small':''}">
+          ${badge ? `<span class="flip-badge">${badge}</span>` : ""}
+          <div class="flip-half flip-top static-top"><span class="flip-digit" style="color:${cfg.color}">${val}</span></div>
+          <div class="flip-half flip-bottom static-bottom"><span class="flip-digit" style="color:${cfg.color}">${val}</span></div>
+          <div class="flip-hinge"></div>
+          <div class="flip-rivet" style="left:-2px;background:${cfg.color}"></div>
+          <div class="flip-rivet" style="right:-2px;background:${cfg.color}"></div></div>`;
+      }
+      function flipAnim(id, o, n) {
+        const card = document.getElementById("flip-" + id); if (!card || o === n) return;
+        const st = card.querySelector(".static-top .flip-digit"), sb = card.querySelector(".static-bottom .flip-digit");
+        card.querySelectorAll(".flip-leaf-top,.flip-leaf-bottom").forEach(e => e.remove());
+        st.textContent = n; sb.textContent = o;
+        const lt = document.createElement("div"); lt.className = "flip-half flip-top flip-leaf-top"; lt.innerHTML = `<span class="flip-digit" style="color:${cfg.color}">${o}</span>`;
+        const lb = document.createElement("div"); lb.className = "flip-half flip-bottom flip-leaf-bottom"; lb.innerHTML = `<span class="flip-digit" style="color:${cfg.color}">${n}</span>`;
+        card.appendChild(lt); card.appendChild(lb);
+        setTimeout(() => { sb.textContent = n; lt.remove(); lb.remove(); }, 500);
+      }
+      function renderFlip(t, rebuild) {
+        const ok = document.getElementById("flip-h") && (cfg.showSeconds === !!document.getElementById("flip-s"));
+        if (rebuild || !ok) {
+          clockBox.className = "clock-box flip-wrap " + bgCls();
+          clockBox.innerHTML = `<div class="flip-row">${flipHTML("h",t.h,false,!cfg.is24h?(t.isPm?"PM":"AM"):null)}${flipHTML("m",t.m,false,null)}${cfg.showSeconds?flipHTML("s",t.s,true,null):""}</div>${cfg.showDate?`<div class="date-line">${VN_DAYS_SHORT[t.dow]} • ${t.day}/${t.month}/${t.year}</div>`:""}`;
+        } else {
+          if (prevTime.h !== t.h) flipAnim("h", prevTime.h, t.h);
+          if (prevTime.m !== t.m) flipAnim("m", prevTime.m, t.m);
+          if (cfg.showSeconds && prevTime.s !== t.s) flipAnim("s", prevTime.s, t.s);
+        }
+      }
+      function renderMinimal(t) {
+        const c = cfg.color;
+        clockBox.className = "clock-box min-wrap " + bgCls();
+        clockBox.innerHTML = `<div class="min-row"><div class="min-bar" style="background:${c};box-shadow:0 0 12px ${c}80"></div><div>
+          <div class="min-time-row"><span class="min-main">${t.h}:${t.m}</span>${cfg.showSeconds?`<span class="min-sec" style="color:${c}">${t.s}</span>`:""}${!cfg.is24h?`<span class="min-ampm">${t.isPm?"PM":"AM"}</span>`:""}</div>
+          ${cfg.showDate?`<div class="min-date">${VN_DAYS_LONG[t.dow]} • ${t.day} THG ${t.month}</div>`:""}
+        </div></div>`;
+      }
+      function renderClock(rebuild = false) {
+        const t = nowParts();
+        if (cfg.style === "flip") renderFlip(t, rebuild);
+        else if (cfg.style === "analog") renderAnalog(t);
+        else if (cfg.style === "minimal") renderMinimal(t);
+        else renderDigital(t);
+        prevTime = { h: t.h, m: t.m, s: t.s };
+      }
+      function updateAll(rebuild = false) {
+        anchor.style.opacity = (cfg.opacity / 100).toFixed(2);
+        scaler.style.transform = `scale(${(cfg.size / 100).toFixed(2)})`;
+        applyStage(); applyPos(); syncUI(); updateDrawer(); renderClock(rebuild); saveCfg();
+      }
+
+      let drag = false, sx = 0, sy = 0, ox = 0, oy = 0;
+      anchor.addEventListener("pointerdown", e => {
+        drag = true; anchor.classList.add("dragging");
+        const r = anchor.getBoundingClientRect(); ox = r.left; oy = r.top; sx = e.clientX; sy = e.clientY;
+        anchor.setPointerCapture(e.pointerId);
+      });
+      anchor.addEventListener("pointermove", e => {
+        if (!drag) return;
+        cfg.freeX = Math.max(0, Math.min(window.innerWidth - 40, Math.round(ox + e.clientX - sx)));
+        cfg.freeY = Math.max(0, Math.min(window.innerHeight - 40, Math.round(oy + e.clientY - sy)));
+        anchor.style.left = cfg.freeX + "px"; anchor.style.top = cfg.freeY + "px";
+        anchor.style.right = anchor.style.bottom = "auto"; anchor.style.transform = "none";
+      });
+      anchor.addEventListener("pointerup", () => { if (!drag) return; drag = false; anchor.classList.remove("dragging"); syncUI(); saveCfg(); });
+
+      window.addEventListener("keydown", e => {
+        if (e.target.tagName === "INPUT") return;
+        const k = e.key.toLowerCase();
+        if (k === "1") { cfg.style = "digital"; updateAll(true); }
+        else if (k === "2") { cfg.style = "analog"; updateAll(true); }
+        else if (k === "3") { cfg.style = "flip"; updateAll(true); }
+        else if (k === "4") { cfg.style = "minimal"; updateAll(true); }
+        else if (k === "+" || k === "=") { cfg.size = Math.min(240, cfg.size + 10); updateAll(); }
+        else if (k === "-" || k === "_") { cfg.size = Math.max(45, cfg.size - 10); updateAll(); }
+        else if (k === "f") toggleFS();
+        else if (k === "h" || k === " ") { e.preventDefault(); cfg.drawerOpen = !cfg.drawerOpen; updateDrawer(); saveCfg(); }
+        else if (["arrowleft","arrowright","arrowup","arrowdown"].includes(k)) {
+          e.preventDefault(); let col = cfg.position % 3, row = Math.floor(cfg.position / 3);
+          if (k === "arrowleft") col = Math.max(0, col - 1);
+          if (k === "arrowright") col = Math.min(2, col + 1);
+          if (k === "arrowup") row = Math.max(0, row - 1);
+          if (k === "arrowdown") row = Math.min(2, row + 1);
+          cfg.position = row * 3 + col; cfg.freeX = cfg.freeY = null; updateAll();
+        }
+      });
+      window.addEventListener("resize", applyPos);
+
+      buildControls(); updateAll(true);
+      function tick() { setTimeout(() => { renderClock(false); tick(); }, Math.max(50, 1000 - (Date.now() % 1000))); }
+      tick();
+      setInterval(() => { if (cfg.burnIn) { driftIdx = (driftIdx + 1) % DRIFT.length; applyPos(); } }, 60000);
+    })();
+  </script>
+</body>
+</html>
